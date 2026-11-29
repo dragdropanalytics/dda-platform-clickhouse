@@ -104,4 +104,15 @@ compose exec -T clickhouse clickhouse-client \
   --password "$DDA_EXPLORER_READER_PASSWORD" \
   --query "SELECT count() FROM \`$DDA_CLICKHOUSE_DATABASE\`.\`${DDA_CLICKHOUSE_EVENTS_TABLE}_identity_map\`" >/dev/null
 
+compose exec -T clickhouse clickhouse-client \
+  --user "$DDA_PLATFORM_WRITER_USER" \
+  --password "$DDA_PLATFORM_WRITER_PASSWORD" \
+  --query "INSERT INTO \`$DDA_CLICKHOUSE_DATABASE\`.\`${DDA_CLICKHOUSE_EVENTS_TABLE}_sessions\`
+    SELECT * FROM \`$DDA_CLICKHOUSE_DATABASE\`.\`${DDA_CLICKHOUSE_EVENTS_TABLE}_sessions\` WHERE 0" </dev/null
+
+compose exec -T clickhouse clickhouse-client \
+  --user "$DDA_EXPLORER_READER_USER" \
+  --password "$DDA_EXPLORER_READER_PASSWORD" \
+  --query "SELECT count() FROM \`$DDA_CLICKHOUSE_DATABASE\`.\`${DDA_CLICKHOUSE_EVENTS_TABLE}_sessions\`" >/dev/null
+
 echo "Writer and reader smoke test passed."
