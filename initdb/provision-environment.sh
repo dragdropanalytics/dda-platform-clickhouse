@@ -46,7 +46,7 @@ CREATE TABLE IF NOT EXISTS \`$DDA_CLICKHOUSE_DATABASE\`.\`$DDA_CLICKHOUSE_EVENTS
   profile_id Nullable(UUID),
   user_profile_id Nullable(UUID),
   session_id Nullable(String),
-  event_json String
+  event_json JSON
 )
 ENGINE = ReplacingMergeTree
 PARTITION BY toYYYYMM(dda_received_at)
@@ -76,7 +76,7 @@ ORDER BY device_ref;
 
 clickhouse_query \
   --param_writer_password "$DDA_PLATFORM_WRITER_PASSWORD" \
-  --query "CREATE USER IF NOT EXISTS \`$DDA_PLATFORM_WRITER_USER\` IDENTIFIED WITH sha256_password BY {writer_password:String}"
+  --query "CREATE USER IF NOT EXISTS \`$DDA_PLATFORM_WRITER_USER\` IDENTIFIED WITH sha256_password BY {writer_password:String} SETTINGS input_format_try_infer_dates = 0, input_format_try_infer_datetimes = 0"
 clickhouse_query \
   --param_reader_password "$DDA_EXPLORER_READER_PASSWORD" \
   --query "CREATE USER IF NOT EXISTS \`$DDA_EXPLORER_READER_USER\` IDENTIFIED WITH sha256_password BY {reader_password:String}"
@@ -88,4 +88,4 @@ clickhouse_query --query "GRANT SHOW TABLES ON \`$DDA_CLICKHOUSE_DATABASE\`.* TO
 clickhouse_query --query "GRANT SELECT ON \`$DDA_CLICKHOUSE_DATABASE\`.\`$DDA_CLICKHOUSE_EVENTS_TABLE\` TO \`$DDA_EXPLORER_READER_USER\`"
 clickhouse_query --query "GRANT SELECT ON \`$DDA_CLICKHOUSE_DATABASE\`.\`${DDA_CLICKHOUSE_EVENTS_TABLE}_identity_map\` TO \`$DDA_EXPLORER_READER_USER\`"
 
-echo "Provisioned exclusive dda_native_v3 table $DDA_CLICKHOUSE_DATABASE.$DDA_CLICKHOUSE_EVENTS_TABLE and its identity map."
+echo "Provisioned exclusive dda_native_v4 table $DDA_CLICKHOUSE_DATABASE.$DDA_CLICKHOUSE_EVENTS_TABLE and its identity map."
