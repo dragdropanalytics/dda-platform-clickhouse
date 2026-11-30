@@ -57,7 +57,7 @@ compose exec -T clickhouse clickhouse-client \
   --user "$DDA_PLATFORM_WRITER_USER" \
   --password "$DDA_PLATFORM_WRITER_PASSWORD" \
   --query "DESCRIBE TABLE \`$DDA_CLICKHOUSE_DATABASE\`.\`$DDA_CLICKHOUSE_EVENTS_TABLE\`" \
-  | grep -F "event_json" >/dev/null
+  | grep -Eq "^event_json[[:space:]]+JSON"
 
 compose exec -T clickhouse clickhouse-client \
   --user "$DDA_PLATFORM_WRITER_USER" \
@@ -67,9 +67,19 @@ compose exec -T clickhouse clickhouse-client \
      event_schema_version, event_name, event_type, event_id, event_time,
      device_id, session_id, event_json)
     VALUES
-    (3, '00000000-0000-4000-8000-000000000001',
+    (4, '00000000-0000-4000-8000-000000000001',
      now64(3), 1, 'smoke_test', NULL, 'external-1', now64(3),
-     'client-1', 'session-1', '{}')"
+     'client-1', 'session-1', '{\"order\":{\"id\":\"2026-07-25-777-98\"}}')" </dev/null
+
+# The writer settings keep text as text. Default inference would store a DateTime.
+order_type=$(compose exec -T clickhouse clickhouse-client \
+  --user "$DDA_EXPLORER_READER_USER" \
+  --password "$DDA_EXPLORER_READER_PASSWORD" \
+  --query "SELECT dynamicType(event_json.order.id) FROM \`$DDA_CLICKHOUSE_DATABASE\`.\`$DDA_CLICKHOUSE_EVENTS_TABLE\` WHERE event_name = 'smoke_test'")
+if [ "$order_type" != "String" ]; then
+  echo "The writer stored text as $order_type instead of String." >&2
+  exit 1
+fi
 
 row_count=$(compose exec -T clickhouse clickhouse-client \
   --user "$DDA_EXPLORER_READER_USER" \

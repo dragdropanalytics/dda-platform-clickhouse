@@ -2,7 +2,7 @@
 
 Versioned deployment kit for a customer-owned ClickHouse destination used by the Drag & Drop Analytics Platform.
 
-The kit creates one Environment-exclusive `dda_native_v3` event table and two
+The kit creates one Environment-exclusive `dda_native_v4` event table and two
 table-specific database users:
 
 - the configured `DDA_PLATFORM_WRITER_USER` for Platform delivery and connection tests
@@ -141,8 +141,9 @@ Open the Platform project, select the environment, and configure its ClickHouse 
 | Explorer password | `DDA_EXPLORER_READER_PASSWORD` from `.env` |
 
 Run **Test connection** after saving. Drag & Drop Analytics verifies reachability,
-credentials, all `dda_native_v3` columns, the MergeTree deduplication contract and,
-when enabled, the separate Explorer reader. The application also rejects a v3 target
+credentials, the ClickHouse version (25.8 or newer), all `dda_native_v4` columns, the
+MergeTree deduplication contract and, when enabled, the separate Explorer reader. The
+application also rejects a target
 that is already assigned to another Environment.
 
 Never enter the bootstrap admin account in Drag & Drop Analytics.
@@ -161,20 +162,28 @@ data volume.
 
 ## Data contract
 
-The table implements `dda_native_v3`. Its physical table and table-specific grants
+The table implements `dda_native_v4`. Its physical table and table-specific grants
 are the Environment boundary, so event rows do not repeat internal Organization,
 project, Environment, schema-record, or batch IDs. Rows contain the contract version,
 stable technical event ID, receipt time, producer-selected event-schema version,
-mapped core event fields, and the schema-allowlisted event as canonical JSON in
-`event_json`. Unknown fields are discarded by Drag & Drop Analytics before delivery.
+mapped core event fields, and the schema-allowlisted event in `event_json`.
+Unknown fields are discarded by Drag & Drop Analytics before delivery.
+
+`event_json` uses the ClickHouse `JSON` type. Each field is stored as its own
+column, so reports by page, channel or custom dimension read only that field and
+need no extra columns. The writer keeps text as text: its user settings turn off
+date inference (`input_format_try_infer_dates = 0`,
+`input_format_try_infer_datetimes = 0`), otherwise values such as order numbers
+could be stored as dates. v4 needs ClickHouse 25.8 or newer. Tables created by
+earlier kit releases (`dda_native_v3`, `event_json String`) keep working.
 
 ### Replace a previous Native table
 
-The v3 identity contract requires a new, empty Environment table. Provision it
+A new table format requires a new Environment table. Provision it
 with a new table name and dedicated users, point the DDA destination to it, test
 writer and reader, and publish a schema mapping Device ID and optional User ID.
-Existing Platform reports may require recreation. Do not copy old rows into v3:
-they do not contain the internal profile references. Keep old tables separately
+Rows from v1 or v2 tables cannot be copied: they do not contain the internal
+profile references. Keep old tables separately
 until their owner deliberately retires them. The historical v1-to-v2 migration
 helper must be used only from its matching older kit release.
 
@@ -193,7 +202,7 @@ minutes after new logins and completely once a day. Reports use it so that anony
 events of a device belong to the account that last logged in on it before them. The
 writer needs `INSERT, SELECT` and the reader `SELECT` on this table.
 
-To add the map to an existing v3 Environment, run the provisioning command for that
+To add the map to an existing v3 or v4 Environment, run the provisioning command for that
 Environment again. It only creates what is missing and adds the grants:
 
 ```bash
