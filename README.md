@@ -202,6 +202,15 @@ minutes after new logins and completely once a day. Reports use it so that anony
 events of a device belong to the account that last logged in on it before them. The
 writer needs `INSERT, SELECT` and the reader `SELECT` on this table.
 
+### Session table
+
+v4 Environment tables also have `<events table>_sessions`. It holds one row per
+session from inactivity and per inactivity timeout that reports use. Drag & Drop
+Analytics fills it after each delivery and rebuilds a timeout the first time a
+report reads it. Until then, reports calculate sessions per query. The writer
+needs `INSERT, SELECT` and the reader `SELECT` on this table. No `ALTER` or
+`DELETE` is needed: removed sessions are overwritten with `is_deleted = 1`.
+
 To add the map to an existing v3 or v4 Environment, run the provisioning command for that
 Environment again. It only creates what is missing and adds the grants:
 

@@ -74,6 +74,26 @@ ENGINE = ReplacingMergeTree(map_version, is_deleted)
 ORDER BY device_ref;
 "
 
+# Sessions from inactivity, precomputed per profile. One row per session and
+# inactivity timeout in minutes (config_key). Drag & Drop Analytics keeps it
+# current after each delivery. Reports read it instead of calculating
+# sessions per query.
+clickhouse_query --multiquery --query "
+CREATE TABLE IF NOT EXISTS \`$DDA_CLICKHOUSE_DATABASE\`.\`${DDA_CLICKHOUSE_EVENTS_TABLE}_sessions\`
+(
+  config_key UInt32,
+  map_version UInt64,
+  is_deleted UInt8,
+  profile_ref UUID,
+  session_start DateTime64(3, 'UTC'),
+  session_end DateTime64(3, 'UTC'),
+  events UInt32
+)
+ENGINE = ReplacingMergeTree(map_version, is_deleted)
+PARTITION BY toYYYYMM(session_start)
+ORDER BY (config_key, profile_ref, session_start);
+"
+
 clickhouse_query \
   --param_writer_password "$DDA_PLATFORM_WRITER_PASSWORD" \
   --query "CREATE USER IF NOT EXISTS \`$DDA_PLATFORM_WRITER_USER\` IDENTIFIED WITH sha256_password BY {writer_password:String} SETTINGS input_format_try_infer_dates = 0, input_format_try_infer_datetimes = 0"
@@ -83,9 +103,11 @@ clickhouse_query \
 
 clickhouse_query --query "GRANT INSERT, SELECT ON \`$DDA_CLICKHOUSE_DATABASE\`.\`$DDA_CLICKHOUSE_EVENTS_TABLE\` TO \`$DDA_PLATFORM_WRITER_USER\`"
 clickhouse_query --query "GRANT INSERT, SELECT ON \`$DDA_CLICKHOUSE_DATABASE\`.\`${DDA_CLICKHOUSE_EVENTS_TABLE}_identity_map\` TO \`$DDA_PLATFORM_WRITER_USER\`"
+clickhouse_query --query "GRANT INSERT, SELECT ON \`$DDA_CLICKHOUSE_DATABASE\`.\`${DDA_CLICKHOUSE_EVENTS_TABLE}_sessions\` TO \`$DDA_PLATFORM_WRITER_USER\`"
 clickhouse_query --query "GRANT SELECT ON system.tables TO \`$DDA_PLATFORM_WRITER_USER\`"
 clickhouse_query --query "GRANT SHOW TABLES ON \`$DDA_CLICKHOUSE_DATABASE\`.* TO \`$DDA_PLATFORM_WRITER_USER\`"
 clickhouse_query --query "GRANT SELECT ON \`$DDA_CLICKHOUSE_DATABASE\`.\`$DDA_CLICKHOUSE_EVENTS_TABLE\` TO \`$DDA_EXPLORER_READER_USER\`"
 clickhouse_query --query "GRANT SELECT ON \`$DDA_CLICKHOUSE_DATABASE\`.\`${DDA_CLICKHOUSE_EVENTS_TABLE}_identity_map\` TO \`$DDA_EXPLORER_READER_USER\`"
+clickhouse_query --query "GRANT SELECT ON \`$DDA_CLICKHOUSE_DATABASE\`.\`${DDA_CLICKHOUSE_EVENTS_TABLE}_sessions\` TO \`$DDA_EXPLORER_READER_USER\`"
 
-echo "Provisioned exclusive dda_native_v4 table $DDA_CLICKHOUSE_DATABASE.$DDA_CLICKHOUSE_EVENTS_TABLE and its identity map."
+echo "Provisioned exclusive dda_native_v4 table $DDA_CLICKHOUSE_DATABASE.$DDA_CLICKHOUSE_EVENTS_TABLE with its identity map and session table."
