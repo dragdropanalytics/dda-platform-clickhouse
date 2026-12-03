@@ -136,25 +136,68 @@ Open the Platform project, select the environment, and configure its ClickHouse 
 | Events table | value of `DDA_CLICKHOUSE_EVENTS_TABLE` |
 | Writer username | value of `DDA_PLATFORM_WRITER_USER` |
 | Writer password | `DDA_PLATFORM_WRITER_PASSWORD` from `.env` |
-| Explorer access | enable when the table should be available in Explorer |
 | Explorer username | value of `DDA_EXPLORER_READER_USER` |
 | Explorer password | `DDA_EXPLORER_READER_PASSWORD` from `.env` |
 
 Run **Test connection** after saving. Drag & Drop Analytics verifies reachability,
 credentials, the ClickHouse version (25.8 or newer), all `dda_native_v4` columns, the
-MergeTree deduplication contract and, when enabled, the separate Explorer reader. The
+MergeTree deduplication contract and the separate Explorer reader. The
 application also rejects a target
 that is already assigned to another Environment.
 
 Never enter the bootstrap admin account in Drag & Drop Analytics.
+
+## Warehouse mirror
+
+The warehouse mirror copies the events of an Environment as Parquet files into
+your own bucket, so Amazon Athena or BigQuery can read them. ClickHouse writes
+the files itself. Drag & Drop Analytics only starts the hourly export with the
+writer and never sees the bucket key.
+
+Create a key that may write objects under one folder of the bucket:
+
+- Amazon S3 for Athena: an access key of an IAM user that may write objects
+  under the folder.
+- Google Cloud Storage for BigQuery: an HMAC key of a service account that may
+  create and overwrite objects under the folder (`storage.objects.create` and
+  `storage.objects.delete`). Each hour file is rewritten when late events
+  arrive.
+
+Add the values to the `.env` file of the Environment. Drag & Drop Analytics
+shows the location and region under **Destinations → Warehouse mirror**:
+
+```dotenv
+DDA_MIRROR_LOCATION=s3://acme-analytics/dda-mirror
+DDA_MIRROR_AWS_REGION=eu-central-1
+DDA_MIRROR_ACCESS_KEY_ID=...
+DDA_MIRROR_SECRET_ACCESS_KEY=...
+```
+
+For BigQuery use `gs://bucket/folder` and leave `DDA_MIRROR_AWS_REGION` empty.
+Other S3-compatible storage takes the full `https://` URL of the folder. Then
+run the provisioning command for that Environment:
+
+```bash
+./scripts/provision-environment.sh .env
+```
+
+It creates `<events table>_mirror` and `<events table>_mirror_test` with the
+`S3` table engine and grants the writer `INSERT` on both. The writer cannot
+read the key: ClickHouse shows it as `[HIDDEN]`. The writer cannot use the
+`s3()` function or any other URL either. Files go to
+`events/dt=YYYY-MM-DD/hour=HH/events.parquet` below the folder.
+
+To change the bucket or rotate the key, update `.env` and run the command
+again. It replaces both tables, which hold no data, and keeps the grants.
+Then run **Test connection** on the mirror page.
 
 ## Database roles
 
 | User | Intended use | Grants |
 | --- | --- | --- |
 | value of `CLICKHOUSE_ADMIN_USER` | bootstrap and maintenance | administrative; never store in Drag & Drop Analytics |
-| value of `DDA_PLATFORM_WRITER_USER` | Platform delivery, identity map updates and connection test | `INSERT` and contract-validation reads on one Environment table and its identity map only |
-| value of `DDA_EXPLORER_READER_USER` | Explorer queries | `SELECT` on one Environment table and its identity map only |
+| value of `DDA_PLATFORM_WRITER_USER` | Platform delivery, identity map and session updates, warehouse mirror export and connection test | `INSERT` and contract-validation reads on one Environment table, its identity map and session table, plus `INSERT` on its two mirror tables when configured |
+| value of `DDA_EXPLORER_READER_USER` | Explorer queries | `SELECT` on one Environment table, its identity map and session table only |
 
 Writer and reader passwords must differ. Rotate credentials deliberately in ClickHouse
 and Drag & Drop Analytics; changing `.env` alone does not modify users in an existing
@@ -273,7 +316,7 @@ Validate scripts and the resolved Compose configuration without starting service
 ./scripts/validate.sh
 ```
 
-Run an isolated local integration test that starts a temporary ClickHouse project, bootstraps the schema, inserts through the writer and reads through the Explorer user:
+Run an isolated local integration test that starts a temporary ClickHouse project, bootstraps the schema, inserts through the writer and reads through the Explorer user. It also exports through the mirror tables into a temporary S3-compatible store and checks that the writer cannot see the key:
 
 ```bash
 ./scripts/smoke-test.sh
