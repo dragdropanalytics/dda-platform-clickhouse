@@ -21,4 +21,8 @@ docker compose --env-file "$environment_file" exec -T \
   -e DDA_PLATFORM_WRITER_PASSWORD \
   -e DDA_EXPLORER_READER_USER \
   -e DDA_EXPLORER_READER_PASSWORD \
+  -e DDA_MIRROR_LOCATION \
+  -e DDA_MIRROR_AWS_REGION \
+  -e DDA_MIRROR_ACCESS_KEY_ID \
+  -e DDA_MIRROR_SECRET_ACCESS_KEY \
   clickhouse /usr/local/bin/dda-provision-environment
